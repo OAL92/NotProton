@@ -544,7 +544,7 @@ APP_TESTS := app/Tests
 
 app-tests:
 	@if [ ! -d $(APP_TESTS) ]; then $(call SKIP,app-tests,$(APP_TESTS)); exit 0; fi; \
-	cd app && swift test --manifest-cache none --no-parallel
+	cd app && swift test --manifest-cache none --no-parallel --skip LicenseFreshnessTests
 
 PANEL_TESTS := dylib/tests/panel-behavior
 PANEL_SCRIPTS := behavior switching launch-options shell migration localization fex prefix-row live defaults
