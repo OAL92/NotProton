@@ -332,12 +332,16 @@ struct StatusView: View {
                 }
                 updateBlockRow(snapshot.updateBlocked)
                 StatusRow(
-                    title: String(localized: "Controller permission"),
-                    value: String(localized: "Clear Steam's controller permission so macOS asks for it again."),
+                    title: String(localized: "Enable support for Rumble/Haptics when using Steam Input"),
+                    toggle: rumble
+                )
+                .disabled(!status.isIdle)
+                StatusRow(
+                    title: String(localized: "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"),
                     action: StatusAction(
                         label: String(localized: "Reset"),
                         isEnabled: status.isIdle
-                    ) { Task { await status.resetControllerPermission() } }
+                    ) { Task { await status.resetSteamPermissions() } }
                 )
             }
 
@@ -512,6 +516,13 @@ struct StatusView: View {
         .help("Steam client updates may break NotProton.")
     }
 
+    private var rumble: Binding<Bool> {
+        Binding(
+            get: { status.snapshot?.rumbleEnabled ?? true },
+            set: { wanted in Task { await status.setRumble(wanted) } }
+        )
+    }
+
     private var blockUpdates: Binding<Bool> {
         Binding(
             get: { status.snapshot?.updateBlocked ?? false },
@@ -564,7 +575,7 @@ struct StatusView: View {
                     label: String(localized: "Repair"),
                     isProminent: true,
                     help: String(localized: "Set up the compatibility tool again."),
-                    isEnabled: status.isIdle && status.setupSource != nil
+                    isEnabled: status.canInstall && status.setupSource != nil
                 ) { Task { await status.requestCompatibilityTool() } }
             )
         }
@@ -733,8 +744,8 @@ struct StatusView: View {
             }
         } else {
             Section("NotProton Components") {
-                if !payload.missing.isEmpty {
-                    let names = payload.missing.map(\.path).joined(separator: ", ")
+                if !payload.missing.isEmpty || !payload.missingHelpers.isEmpty {
+                    let names = (payload.missing.map(\.path) + payload.missingHelpers).joined(separator: ", ")
                     StatusRow(
                         title: String(localized: "Missing."),
                         value: names,
@@ -742,9 +753,6 @@ struct StatusView: View {
                         action: payload.missing.contains(where: { $0.origin.isFetchable })
                             ? fetchAction() : nil
                     )
-                }
-                if !payload.overlayShimPresent {
-                    StatusRow(title: String(localized: "Overlay shim"), value: String(localized: "Missing."), tone: .bad)
                 }
                 if payload.signatureDatabase == nil {
                     StatusRow(title: String(localized: "Signature database"), value: String(localized: "Missing."), tone: .bad)

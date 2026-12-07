@@ -15,7 +15,8 @@ const expand = (s, caps) => s.replace(/[\u0001-\u0008\u0013-\u0016]/g, c => {
 
 const mk = (type, props) => ({ type, props });
 const react = { jsx: mk, jsxs: mk, Fragment: 'Fragment' };
-const STUB_TYPES = { XY: 'Section', m: 'Dropdown', Yh: 'Toggle', $n: 'Button', Vb: 'FieldDropdown', D0: 'Field' };
+const STUB_TYPES = { XY: 'Section', m: 'Dropdown', Yh: 'Toggle', $n: 'Button', Vb: 'FieldDropdown', D0: 'Field',
+                     y4: 'ToggleField', J1: 'FieldProvider', d3: 'Slider', gz: 'SnapSlider' };
 const barrelFor = emit => Object.fromEntries(
   execFileSync(emit, ['barrel-names'], { encoding: 'utf8' }).trim().split('\n').map(n => {
     if (!(n in STUB_TYPES)) throw new Error('the page takes ' + n + ' from Steam and the harness has no stub');
@@ -27,21 +28,50 @@ const barrelFor = emit => Object.fromEntries(
 const FORMS = {
   component: { react: '\u0004', barrel: '\u0005' },
   statement: { react: '\u0003', barrel: '\u0004' },
+  'statement-ui': { react: '\u0003', ui: true },
 };
 
 // `fallback` and `fexTools` stand in for what the hook sets before the transform.
 function panel(emit, form, globals = { document: { documentElement: { lang: 'en' } } },
-               { fallback = 'notproton', fexTools = [], names = ['R0', 'B0'], data = false, drop = [] } = {}) {
+               { fallback = 'notproton', fexTools = [], names = ['R0', 'B0'], data = false, drop = [],
+                 ready, feats, vars, showAll,
+                 // What an install would carry. The panel renders for these and no others.
+                 tools = ['notproton', 'notproton-26.3', 'notproton-fex', 'notproton-fex-rosetta',
+                          'notproton-rosetta'],
+                 flavors,
+               } = {}) {
+  // Feature rows are handed over rather than read from disk, so a check reads the same
+  // on any machine and says nothing about which features an install carries.
+  const env = { ...process.env };
+  if (ready !== undefined) env.NP_TEST_READY = ready;
+  if (feats !== undefined) env.NP_TEST_FEATS = feats;
+  if (vars !== undefined) env.NP_TEST_VARS = vars;
+  if (showAll) env.NP_TEST_SHOW_ALL = '1';
+  // A build the page was given is a tool the install carries, as it is in a real one,
+  // where the settings page lists a subset of what the compatibility folder holds.
+  const all = [...new Set([...tools, ...(globals.MSCXBuilds || []).map(b => b && b.id),
+                           ...fexTools])].filter(Boolean);
+  env.NP_TEST_TOOLS = all.join(',');
+  env.NP_TEST_FLAVORS = (flavors
+    || all.map(n => n + '=' + (fexTools.includes(n) ? 'fex' : 'rosetta'))).join(',');
   const raw = execFileSync(emit, [form + (data ? '-data' : ''), fallback, ...fexTools],
-                           { encoding: 'utf8' }).trim();
+                           { encoding: 'utf8', env }).trim();
   const barrel = barrelFor(emit);
   for (const n of drop) delete barrel[n];
   const f = FORMS[form];
-  const body = expand(raw, { [f.react]: names[0], [f.barrel]: names[1] });
+  const body = expand(raw, f.ui ? { [f.react]: names[0] } : { [f.react]: names[0], [f.barrel]: names[1] });
+  if (f.ui && !('MSCXUI' in globals)) globals.MSCXUI = barrel;
   const src = form === 'component' ? 'var ' + body.replace(/,$/, '') : body.replace(/;$/, '');
   const written = [];
+  // A file dialog answers synchronously with the next entry in `files`, and rejects like Steam's when there is none.
+  const dialogs = [], files = [];
   const SteamClient = {
     Apps: { SetAppLaunchOptions: (appid, opts) => written.push({ appid, opts }) },
+    System: { OpenFileDialog: q => {
+      dialogs.push(q);
+      const p = files.shift();
+      return { then: (f, r) => p === undefined ? r && r({ result: 2 }) : f(p) };
+    } },
   };
   const build = new Function(names[0], names[1], 'SteamClient', 'globalThis',
     src + '\nreturn { MSCXOpts, MSCXPick: typeof MSCXPick === "function" ? MSCXPick : null,' +
@@ -50,7 +80,7 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
   const { MSCXOpts, MSCXPick, MSCXToolQuery, MSCXDefaultsPage } =
     build(react, barrel, SteamClient, globals);
   return { render: MSCXOpts, pick: MSCXPick, toolQuery: MSCXToolQuery,
-           defaultsPage: MSCXDefaultsPage, written, globals };
+           defaultsPage: MSCXDefaultsPage, written, globals, dialogs, files };
 }
 
 // Function components are resolved rather than recorded, so a check sees the nodes the
@@ -62,6 +92,11 @@ function walk(node, out = []) {
   if (node.type) out.push(node);
   if (node.props && node.props.children) walk(node.props.children, out);
   return out;
+}
+
+function liveList(feats, mac) {
+  return { document: { documentElement: { lang: 'en' } },
+           MSCXLive: { s: 0, r: {}, f: new Function('return ' + feats)(), v: [], m: mac } };
 }
 
 function details(launchOptions, over) {
@@ -84,4 +119,4 @@ function runner(name) {
   };
 }
 
-module.exports = { panel, walk, details, runner, expand, FORMS };
+module.exports = { panel, walk, details, runner, expand, liveList, FORMS };

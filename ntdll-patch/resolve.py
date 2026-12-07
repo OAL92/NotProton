@@ -6,7 +6,7 @@ from capstone import x86 as X86, arm64 as A64
 
 ARCH = {0x8664: 'x86_64-windows', 0x14c: 'i386-windows', 0xaa64: 'aarch64-windows'}
 
-PAYLOAD = {0x8664: 864, 0x14c: 1376, 0xaa64: 868}  # detour2.bin, detour32.bin, detour64-fex.bin
+PAYLOAD = {0x8664: 864, 0x14c: 1680, 0xaa64: 1222}  # largest detour2, detour32 and detour64 payloads
 
 # Keyed by input sha256 so the comparison only runs against the build the tree pins, so a
 # new build will report derived values rather than a wall of expected mismatches
@@ -33,7 +33,7 @@ PINNED = {
     '09474795d6f306163cebab6429819999fcff50e07dbc4b067a90ec4f74a3a7d7':
         {'hookRVA': 0x2ee12, 'stolen': '8b4514a802', 'caveRVA': 0x6b2fe, 'caveSize': 3330,
          'resume': 0x2ee17, 'wm': 'esi', 'load_path': -0x3c,
-         'payload': 'b4c697ba396ecb59125c505666ad3465d1208b8a1e3e53a0c457657b341376b9',
+         'payload': '708cbed90780e1590bb3b0bead7e71e4c207c656096f08ccdab50a5996792047',
          'exports': {'LdrGetDllHandle': 0x7bc2a6b0, 'LdrLoadDll': 0x7bc286d0,
                      'NtProtectVirtualMemory': 0x7bc4d020, 'NtOpenFile': 0x7bc4ce50,
                      'NtReadFile': 0x7bc4cb80, 'NtClose': 0x7bc4cc10}},
@@ -62,8 +62,9 @@ PINNED = {
          # guest loader the exported LdrLoadDll takes a lock it does not hold, and the
          # exported NtProtectVirtualMemory is a syscall thunk whose dispatcher is null.
          'guest': {'LdrLoadDll': 0x9f698, 'LdrGetDllHandle': 0x9f698,
-                   'NtProtectVirtualMemory': 0xea8cc},
-         'payload': '68a458ec9c32041c79fdd622d18e91cfbe825a5292cae362d310930e34dd598e',
+                   'NtProtectVirtualMemory': 0xea8cc,
+                   'NtQueryVirtualMemory': 0xec884},
+         'payload': 'ff63cfe86205232669eccb4b2bc80d0722c374fea3f8c0783ab8ee0155d68e4f',
          'exports': {'LdrGetDllHandle': 0x180043328, 'LdrLoadDll': 0x180040e94,
                      'NtProtectVirtualMemory': 0x180065db0}},
     '5b388fd48823e905616432fba627eb48f68dc14383963bb213d55db3f691b1b9':
@@ -90,7 +91,7 @@ PINNED = {
     '66b1a244a611795c59a93a9491d17f36c98cd8db9be495004a37864e0e5ed4a5':
         {'hookRVA': 0x2ede2, 'stolen': '8b4514a802', 'caveRVA': 0xa4000, 'caveSize': 4096,
          'resume': 0x2ede7, 'wm': 'esi', 'load_path': -0x3c,
-         'payload': '6ff6c7289e639c4caad85c2670bfa849d9f36baa24152b6979896caede5e249b',
+         'payload': '3dc35cd67e9ef3c2adea809ca4192e3bb956a6202e5ead51a5b49539827b2e6e',
          'exports': {'LdrGetDllHandle': 0x7bc2a670, 'LdrLoadDll': 0x7bc28660,
                      'NtProtectVirtualMemory': 0x7bc4d800, 'NtOpenFile': 0x7bc4d630,
                      'NtReadFile': 0x7bc4d360, 'NtClose': 0x7bc4d3f0}},
@@ -101,8 +102,9 @@ PINNED = {
                    {'hookRVA': 0xa883c, 'stolen': '1f2003d5', 'resume': 0xa8840,
                     'wm': 'x22', 'load_path': -0x88}],
          'guest': {'LdrLoadDll': 0xa0aa0, 'LdrGetDllHandle': 0xa0aa0,
-                   'NtProtectVirtualMemory': 0xecf9c},
-         'payload': 'b27484eaed592366ddd3a5b3c565c2dc05e8fa255fbd7e19d9d8eb619ff57c23',
+                   'NtProtectVirtualMemory': 0xecf9c,
+                   'NtQueryVirtualMemory': 0xeef54},
+         'payload': '9e70e0993f9d7f72dd3df94788f34c30fd0b445a989b7fe1731f42c9209385ee',
          'exports': {'LdrGetDllHandle': 0x18004390c, 'LdrLoadDll': 0x180041344,
                      'NtProtectVirtualMemory': 0x180067050, 'NtOpenFile': 0x180066cb0,
                      'NtReadFile': 0x180066710, 'NtClose': 0x180066830}},
@@ -130,7 +132,7 @@ PINNED = {
     '3ee764335e50709285361e2542731385f0b06e593a76aa84a3c328c278164c4f':
         {'hookRVA': 0x2ecf2, 'stolen': '8b4514a802', 'caveRVA': 0xa4000, 'caveSize': 4096,
          'resume': 0x2ecf7, 'wm': 'esi', 'load_path': -0x3c,
-         'payload': 'e0b3a73bb287ecdebe7a9516a732b60e8de95fa0a756ae5ea4c5bd46e4a807c2',
+         'payload': '1e1ec72d472cd5952567308ca989d2242b4b33a9b62862a64e6380e6fd7d6c90',
          'exports': {'LdrGetDllHandle': 0x7bc2a580, 'LdrLoadDll': 0x7bc28660,
                      'NtProtectVirtualMemory': 0x7bc4d710, 'NtOpenFile': 0x7bc4d540,
                      'NtReadFile': 0x7bc4d270, 'NtClose': 0x7bc4d300}},
@@ -141,14 +143,49 @@ PINNED = {
                    {'hookRVA': 0xa8734, 'stolen': '1f2003d5', 'resume': 0xa8738,
                     'wm': 'x22', 'load_path': -0x88}],
          'guest': {'LdrLoadDll': 0xa0aa0, 'LdrGetDllHandle': 0xa0aa0,
-                   'NtProtectVirtualMemory': 0xece9c},
-         'payload': '8a6fe80587815393059cb2cecfdc542b666c158e147560875ff19f37221726d2',
+                   'NtProtectVirtualMemory': 0xece9c,
+                   'NtQueryVirtualMemory': 0xeee54},
+         'payload': '5a2ffe4c56637c023f2dbd231120aa54b6b0bf55f2f2c1739e4d1522db5b7290',
          'exports': {'LdrGetDllHandle': 0x180043818, 'LdrLoadDll': 0x180041344,
                      'NtProtectVirtualMemory': 0x180066f60, 'NtOpenFile': 0x180066bc0,
                      'NtReadFile': 0x180066620, 'NtClose': 0x180066740}},
+    'ef878e75661de8d955a42dc2fc76a84ca95574d48923dfc7f3f7db04a4d4f2b6':
+        {'hookRVA': 0x34a99, 'stolen': '488b842410010000', 'caveRVA': 0xb5000, 'caveSize': 4096,
+         'resume': 0x34aa1, 'wm': 'rbx', 'load_path': 0x98,
+         'payload': '100a4ef52474809c22413951b811df05d437333406e5bf4e7c94f948fad2a01b',
+         'exports': {'LdrGetDllHandle': 0x17002f460, 'LdrLoadDll': 0x17002ced0,
+                     'NtProtectVirtualMemory': 0x170055f44, 'NtOpenFile': 0x170055ba4,
+                     'NtReadFile': 0x170055604, 'NtClose': 0x170055724}},
+    '4e8d8b4b54da99252423c7967d779d34976620a56bedaec38529d1f4b710f26a':
+        {'hookRVA': 0x2ef8d, 'stolen': '8b4514a802', 'caveRVA': 0x6b3a5, 'caveSize': 3163,
+         'resume': 0x2ef92, 'wm': 'edi', 'load_path': -0x40,
+         'payload': 'dbf6d350139755a75ffd1612bbe0ef3541b89c955c8eb7786f8ffaabdf7e3bf3',
+         'exports': {'LdrGetDllHandle': 0x7bc2a7b0, 'LdrLoadDll': 0x7bc288e0,
+                     'NtProtectVirtualMemory': 0x7bc4da64, 'NtOpenFile': 0x7bc4d894,
+                     'NtReadFile': 0x7bc4d5c4, 'NtClose': 0x7bc4d654}},
+    '0d30cee32e00f3ee7749a58c61b9c49be5388b42e41682c33a1e54e6ea294d31':
+        {'hookRVA': 0x2ed82, 'stolen': '8b4514a802', 'caveRVA': 0x6b8ee, 'caveSize': 1810,
+         'resume': 0x2ed87, 'wm': 'esi', 'load_path': -0x3c,
+         'payload': '39d2e5bd3f0d12c4dd1f59ad7918a451ca82968e252c7ca8cc5036c91e6dbb88',
+         'exports': {'LdrGetDllHandle': 0x7bc2a6b0, 'LdrLoadDll': 0x7bc28790,
+                     'NtProtectVirtualMemory': 0x7bc4d884, 'NtOpenFile': 0x7bc4d6b4,
+                     'NtReadFile': 0x7bc4d3e4, 'NtClose': 0x7bc4d474}},
+    '3c2d6459113d4418a1135d7d5afe3a47c4a8c017aec389a987efa991bfeceda8':
+        {'caveRVA': 0x101db5, 'caveSize': 57931,
+         'sites': [{'hookRVA': 0x486ec, 'stolen': '1f2003d5', 'resume': 0x486f0,
+                    'wm': 'x27', 'load_path': -0x98},
+                   {'hookRVA': 0xa7fec, 'stolen': '1f2003d5', 'resume': 0xa7ff0,
+                    'wm': 'x22', 'load_path': -0x88}],
+         'guest': {'LdrLoadDll': 0xa0338, 'LdrGetDllHandle': 0xa0338,
+                   'NtProtectVirtualMemory': 0xed964,
+                   'NtQueryVirtualMemory': 0xef94c},
+         'payload': '84bd1e152f22458c992fc520246b804eb6ad07a8ba005ffe327719835ebe442d',
+         'exports': {'LdrGetDllHandle': 0x1800438a0, 'LdrLoadDll': 0x1800413cc,
+                     'NtProtectVirtualMemory': 0x180067130, 'NtOpenFile': 0x180066d90,
+                     'NtReadFile': 0x1800667f0, 'NtClose': 0x180066910}},
 }
 EXPORTS = ['LdrGetDllHandle', 'LdrLoadDll', 'NtProtectVirtualMemory',
-           'NtOpenFile', 'NtReadFile', 'NtClose']
+           'NtOpenFile', 'NtReadFile', 'NtClose', 'NtQueryVirtualMemory']
 SECTION_NAME, SECTION_SIZE, SECTION_FLAGS = b'.npdet', 0x1000, 0x60000020
 PROLOGUES = [rb'\x55\x89\xe5', rb'\x55\x8b\xec']
 NOP64 = bytes.fromhex('1f2003d5')
@@ -647,9 +684,17 @@ def resolve_aarch64(pe):
     span = (max(tv, bm - 0x10000), min(tv + len(text), bm + 0x10000))
     # A detour running under the guest loader has to stay inside it, obviously
     load = aarch64_twin(pe, md, ex['LdrLoadDll'], span)
-    return dict(sites[0], sites=sites,
+
+    def form(t):
+        return next(i.op_str for i in aarch64_body(pe, md, t, t + 0x20) if i.mnemonic == 'ldr')
+
+    query = [t for t in aarch64_guest_syscall(pe, md, ex['NtQueryVirtualMemory'])
+             if form(t) == form(thunk)]
+    if len(query) != 1:
+        raise SystemExit(f"{pe.path}: {len(query)} guest NtQueryVirtualMemory thunks")
+    return dict(sites[0], sites=sites, guest_site=sites.index(guest[0][0]) + 1,
                 guest={'LdrLoadDll': load, 'LdrGetDllHandle': load,
-                       'NtProtectVirtualMemory': thunk})
+                       'NtProtectVirtualMemory': thunk, 'NtQueryVirtualMemory': query[0]})
 
 
 def resolve(path):
@@ -794,6 +839,7 @@ def shell_vars(path):
         out[f'NP_LOAD_PATH_{n}'] = f"{s['load_path']:#x}"
     if r.get('sites'):
         out['NP_SITES'] = str(len(r['sites']))
+        out['NP_GUEST_SITE'] = str(r['guest_site'])
 
     for n, va in r['exports'].items():
         out['NP_' + re.sub(r'(?<!^)(?=[A-Z])', '_', n).upper()] = f"{va:#x}"
