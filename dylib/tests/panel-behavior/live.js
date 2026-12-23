@@ -57,11 +57,13 @@ function page(form, reply) {
     }
     {
       const p = page(form, () => Promise.resolve(JSON.stringify(NEW)));
+      p.g.MSCXPluginDefaults = { NOTPROTON_NEW: 1 };
       assert(p.show().includes('Old plugin'), `${form}: the first render shows the list Steam started with`);
       assert.deepEqual(p.calls, [['NotProton.GetPlugins#1', 0]], `${form}: opening asks for the list once`);
       await settle();
       const now = p.show();
       assert(now.includes('New plugin') && !now.includes('Old plugin'), `${form}: the answer re-renders the panel`);
+      assert(!('MSCXPluginDefaults' in p.g), `${form}: and drops the defaults Settings saved before it, which it now carries`);
       assert.equal(p.calls.length, 1, `${form}: a re-render does not ask again`);
     }
     {
@@ -98,7 +100,7 @@ function page(form, reply) {
           .map(name => ({ name, is_active: name === active })) } }, () => {}], id);
       await settle();
     };
-    const fex = ns => labels(ns).includes('FEX');
+    const fex = ns => labels(ns).includes('CPU Emulation');
     const shown = ns => labels(ns).includes('MSync');
     assert(!shown(show()), `${form}: no tool, no panel`);
     await pick('notproton-fex');

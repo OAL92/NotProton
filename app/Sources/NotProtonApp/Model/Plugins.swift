@@ -7,6 +7,8 @@ struct PluginRecord: Equatable, Sendable {
     var label: String?
     var name: String?
     var group: String?
+    // Display only. Grouping uses group.
+    var shownGroup: String?
     var apps: [String] = []
     var requires: [String] = []
 }
@@ -14,6 +16,9 @@ struct PluginRecord: Equatable, Sendable {
 struct PluginFile: Identifiable, Equatable, Sendable {
     let url: URL
     let records: [PluginRecord]
+    var translations: URL?
+    var replaces: URL?
+    var fromConfig = false
 
     var id: String { url.lastPathComponent }
 
@@ -39,6 +44,12 @@ struct PluginFile: Identifiable, Equatable, Sendable {
             }
         }
         return nil
+    }
+
+    var categoryTitle: String? {
+        guard let shown = records.first(where: { $0.group != nil })?.shownGroup else { return category }
+        let top = shown.components(separatedBy: " / ")[0].trimmingCharacters(in: .whitespaces)
+        return top.isEmpty ? category : top
     }
 
     var apps: [String] { records.flatMap(\.apps) }
@@ -114,12 +125,13 @@ enum PluginRow: Identifiable, Equatable, Sendable {
         var rows: [PluginRow] = []
         var at: [String: Int] = [:]
         for file in plugins {
-            guard let name = file.category else { rows.append(.file(file)); continue }
-            if let i = at[name], case .category(_, let files, _) = rows[i] {
-                rows[i] = .category(name, files + [file], [])
+            guard let key = file.category else { rows.append(.file(file)); continue }
+            let title = file.categoryTitle ?? key
+            if let i = at[key], case .category(let name, let files, _) = rows[i] {
+                rows[i] = .category(name == key ? title : name, files + [file], [])
             } else {
-                at[name] = rows.count
-                rows.append(.category(name, [file], []))
+                at[key] = rows.count
+                rows.append(.category(title, [file], []))
             }
         }
         for tool in tools {
@@ -157,6 +169,66 @@ enum PluginConf {
             }
         }
         return records
+    }
+
+    static let languageFilesMax = 64
+
+    // Same rules as np_conf_lang_of in conf.c.
+    static func language(of name: String) -> String? {
+        guard name.hasSuffix(".lang") else { return nil }
+        let tag = name.dropLast(5).replacingOccurrences(of: "_", with: "-")
+        guard !tag.isEmpty, tag.count < 36 else { return nil }
+        for (i, sub) in tag.split(separator: "-", omittingEmptySubsequences: false).enumerated() {
+            let letters = sub.allSatisfy { $0.isASCII && $0.isLetter }
+            let alnum = sub.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            guard i == 0 ? letters && (2...3).contains(sub.count) : alnum && (1...8).contains(sub.count)
+            else { return nil }
+        }
+        return normalized(tag)
+    }
+
+    // zh regions map to a script. Plain zh is Simplified.
+    static func normalized(_ tag: String) -> String {
+        var t = tag.lowercased().replacingOccurrences(of: "_", with: "-")
+        if t == "zh" { return "zh-hans" }
+        for (region, script) in [("zh-cn", "zh-hans"), ("zh-sg", "zh-hans"), ("zh-tw", "zh-hant"),
+                                 ("zh-hk", "zh-hant"), ("zh-mo", "zh-hant")]
+        where t == region || t.hasPrefix(region + "-") {
+            t = script + t.dropFirst(region.count)
+        }
+        return t
+    }
+
+    // Same matching as NP_WEB_TR in webpatch.c. nil shows the conf as written.
+    static func pick(_ offered: [String], for language: String?) -> String? {
+        guard let language else { return nil }
+        let tag = normalized(language)
+        let norwegian = { (p: String) -> [String] in
+            for (from, to) in [("nb", "no"), ("no", "nb")] where p == from || p.hasPrefix(from + "-") {
+                return [p, to + p.dropFirst(2)]
+            }
+            return [p]
+        }
+        var p = tag
+        while !p.isEmpty && p != "zh" {
+            if let hit = norwegian(p).first(where: offered.contains) { return hit }
+            p = p.lastIndex(of: "-").map { String(p[..<$0]) } ?? ""
+        }
+        let base = tag.split(separator: "-").first.map(String.init) ?? ""
+        guard base != "zh" else { return nil }
+        return offered.first { $0.split(separator: "-").first.map(String.init) == base }
+    }
+
+    static func translate(_ records: [PluginRecord], with text: String) -> [PluginRecord] {
+        let tr = Dictionary(parse(text).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return records.map { rec in
+            guard let t = tr[rec.id] else { return rec }
+            var r = rec
+            r.name = t.name ?? r.name
+            r.shownGroup = t.group
+            r.label = t.label ?? r.label
+            return r
+        }
     }
 
     static func resolve(_ path: String, home: URL) -> URL {
@@ -204,12 +276,14 @@ final class PluginsModel {
     var pendingRemoval: PluginRow?
 
     let folder: URL
+    let config: URL?
     let home: URL
     let compatTools: URL
 
-    init(folder: URL = SupportPaths.plugins, home: URL = SupportPaths.home,
+    init(folder: URL = SupportPaths.plugins, config: URL? = nil, home: URL = SupportPaths.home,
          compatTools: URL = SupportPaths.Steam.compatTools) {
         self.folder = folder
+        self.config = config
         self.home = home
         self.compatTools = compatTools
     }
@@ -217,23 +291,66 @@ final class PluginsModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
-        let folder = folder, compatTools = compatTools
+        let folder = folder, config = config, compatTools = compatTools
         let (plugins, tools) = await Task.detached {
             let ours = Set(SupportPaths.Steam.notprotonTools(in: compatTools).map(\.lastPathComponent))
-            return (Self.scan(folder), ForeignTool.scan(compatTools, skipping: ours))
+            return (Self.scan(folder, config: config), ForeignTool.scan(compatTools, skipping: ours))
         }.value
         self.plugins = plugins
         self.tools = tools
         hasLoaded = true
     }
 
-    nonisolated static func scan(_ folder: URL) -> [PluginFile] {
+    // Same merge as np_conf_read_dirs in conf.c.
+    nonisolated static func scan(_ folder: URL, config: URL?,
+                                 language: String? = Locale.preferredLanguages.first) -> [PluginFile] {
+        let base = scan(folder, language: language)
+        guard let config, !same(config, folder) else { return base }
+        var byName = Dictionary(base.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for var file in scan(config, language: language) {
+            file.replaces = byName[file.id.lowercased()]?.url
+            file.fromConfig = true
+            byName[file.id.lowercased()] = file
+        }
+        return byName.values.sorted { $0.id < $1.id }
+    }
+
+    nonisolated static func same(_ a: URL, _ b: URL) -> Bool {
+        func path(_ u: URL) -> Substring {
+            let p = u.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+            return p.count > 1 && p.hasSuffix("/") ? p.dropLast() : Substring(p)
+        }
+        return path(a) == path(b)
+    }
+
+    nonisolated static func scan(_ folder: URL, language: String? = Locale.preferredLanguages.first) -> [PluginFile] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
         return names.filter { !$0.hasPrefix(".") && $0.hasSuffix(".conf") }.sorted().map { name in
             let url = folder.appending(path: name)
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            return PluginFile(url: url, records: PluginConf.parse(text))
+            let translations = folder.appending(path: "translations").appending(path: String(name.dropLast(5)))
+            guard FileManager.default.fileExists(atPath: translations.path(percentEncoded: false)) else {
+                return PluginFile(url: url, records: PluginConf.parse(text))
+            }
+            let records = translated(PluginConf.parse(text), from: translations, language: language)
+            return PluginFile(url: url, records: records, translations: translations)
         }
+    }
+
+    nonisolated static func translated(_ records: [PluginRecord], from folder: URL,
+                                       language: String?) -> [PluginRecord] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        var files: [String: String] = [:]
+        var order: [String] = []
+        for (i, (name, lang)) in names.sorted().compactMap({ n in PluginConf.language(of: n).map { (n, $0) } })
+            .enumerated() where i < PluginConf.languageFilesMax && files[lang] == nil {
+            files[lang] = name
+            order.append(lang)
+        }
+        guard let lang = PluginConf.pick(order, for: language), let name = files[lang],
+              let text = try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
+        else { return records }
+        return PluginConf.translate(records, with: text)
     }
 
     func missing(_ file: PluginFile) -> String? {
@@ -244,6 +361,11 @@ final class PluginsModel {
     }
 
     var rows: [PluginRow] { PluginRow.rows(plugins, tools: tools) }
+
+    func shown(_ file: PluginFile) -> String {
+        guard file.fromConfig else { return file.id }
+        return (file.url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+    }
 
     func row(_ id: PluginRow.ID?) -> PluginRow? {
         guard let id else { return nil }
@@ -260,7 +382,7 @@ final class PluginsModel {
         outcome = nil
         failure = nil
         let files = row.files
-        let urls = files.map(\.url) + PluginConf.owned(by: files, among: plugins, folder: folder, home: home)
+        let urls = Self.removing(files, among: plugins, home: home)
         do {
             for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
             outcome = String(localized: "Moved \(row.title) to the Trash.")
@@ -268,6 +390,17 @@ final class PluginsModel {
             failure = String(localized: "\(row.title) could not be moved to the Trash. \(error.localizedDescription)")
         }
         await load()
+    }
+
+    nonisolated static func removing(_ files: [PluginFile], among all: [PluginFile], home: URL) -> [URL] {
+        var folders: [URL] = []
+        for file in files where !folders.contains(file.url.deletingLastPathComponent()) {
+            folders.append(file.url.deletingLastPathComponent())
+        }
+        return files.map(\.url) + files.compactMap(\.translations) + folders.flatMap { folder in
+            PluginConf.owned(by: files.filter { $0.url.deletingLastPathComponent() == folder },
+                             among: all, folder: folder, home: home)
+        }
     }
 
     func reveal(_ row: PluginRow) {

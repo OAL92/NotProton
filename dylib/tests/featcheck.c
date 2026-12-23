@@ -145,7 +145,7 @@ int main(void) {
                "[NOTPROTON_A]\nlabel = Feature A\nsection = dev\n"
                "on = 1\noff = 0\nrequires = assets/a.dylib\n");
     ok(strstr(feats_json(),
-              "{k:\"NOTPROTON_A\",l:\"Feature A\",on:\"1\",off:\"0\",dep:\"\",d:\"\"}") != NULL,
+              "{k:\"NOTPROTON_A\",l:\"Feature A\",on:\"1\",off:\"0\",dep:\"\",d:\"\",de:1}") != NULL,
        "renders with its label and values");
     ok(strcmp(ready_json(), "{\"NOTPROTON_A\":0}") == 0, "is not ready");
 
@@ -876,6 +876,186 @@ int main(void) {
         }
         write_desc("53-bad.conf", "# emptied\n");
         clear_vars();
+    }
+
+    puts("== a plugin translated into other languages");
+    {
+        clear_descs();
+        write_desc("60-tr.conf",
+                   "[NOTPROTON_TR]\nlabel = Hud\ndescription = Draws a HUD.\ngroup = Tools\n"
+                   "description_on = Ctrl+H hides it.\nimproves = 287700 Videos show.\nimproves = 631510\n"
+                   "[NOTPROTON_ENV_TR_POS]\nlabel = Position\ntype = choice\ndepends = NOTPROTON_TR\n"
+                   "choice = tl = Top left\nchoice = tr = Top right\n"
+                   "[NOTPROTON_PLAIN]\nlabel = Plain\n");
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/60-tr' '%s/translations/70-gone'", g_featdir, g_featdir);
+        ok(system(cmd) == 0, "made the translations folders");
+        write_desc("translations/60-tr/zh-Hans.lang",
+                   "[NOTPROTON_TR]\nlabel = 抬头显示\ngroup = 工具\ndescription_on = 按 Ctrl+H 隐藏。\n"
+                   "improves = 287700 视频正常显示。\n"
+                   "[NOTPROTON_ENV_TR_POS]\nchoice = tl = 左上\n");
+        write_desc("translations/60-tr/it.lang", "[NOTPROTON_TR]\nlabel = Indicatore\n[NOTPROTON_TR_BAD]\nenv = A=1\n");
+        write_desc("translations/60-tr/italian.lang", "[NOTPROTON_TR]\nlabel = No language\n");
+        write_desc("translations/60-tr.it.lang", "[NOTPROTON_TR]\nlabel = Loose file\n");
+        write_desc("translations/70-gone/it.lang", "[NOTPROTON_TR]\nlabel = No plugin\n");
+        write_desc("translations/60-tr/zh_CN.lang", "[NOTPROTON_TR]\nlabel = Second file\n");
+        const char *j = feats_json();
+        ok(strstr(j, "{k:\"NOTPROTON_TR\",l:\"Hud\",") != NULL, "a row keeps its own text");
+        ok(strstr(j, ",tr:{\"it\":{l:\"Indicatore\"},"
+                     "\"zh-hans\":{l:\"抬头显示\",gr:\"工具\",dn:[\"按 Ctrl+H 隐藏。\"],"
+                     "im:{\"287700\":\"视频正常显示。\"}}}") != NULL,
+           "and carries each language's, keyed by its lower-case tag");
+        ok(strstr(j, "tr:{\"zh-hans\":{ch:{\"tl\":\"左上\"}}}") != NULL, "a choice's label is keyed by its value");
+        ok(strstr(j, "No language") == NULL, "a file whose name gives no language is skipped");
+        ok(strstr(j, "Loose file") == NULL, "so is a file outside a plugin's folder");
+        ok(strstr(j, "No plugin") == NULL, "and a folder for a plugin that isn't there translates nothing");
+        ok(strstr(j, "Second file") == NULL, "a second file of the same language loses to the first, as in the app");
+        ok(strstr(j, "{k:\"NOTPROTON_PLAIN\",l:\"Plain\",on:\"1\",off:\"\",dep:\"\",d:\"\",de:1}") != NULL,
+           "a row nobody translated has no tr");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
+    puts("== a plugin's translations only reach its own rows");
+    {
+        clear_descs();
+        write_desc("60-mine.conf", "[NOTPROTON_MINE]\nlabel = Mine\n");
+        write_desc("61-theirs.conf", "[NOTPROTON_THEIRS]\nlabel = Theirs\n");
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/60-mine'", g_featdir);
+        ok(system(cmd) == 0, "made the translations folder");
+        write_desc("translations/60-mine/it.lang",
+                   "[NOTPROTON_MINE]\nlabel = Mio\n[NOTPROTON_THEIRS]\nlabel = Rubato\n");
+        const char *j = feats_json();
+        ok(strstr(j, "tr:{\"it\":{l:\"Mio\"}}") != NULL, "its own row is translated");
+        ok(strstr(j, "Rubato") == NULL, "another plugin's row is not");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
+    puts("== a plugin with too many language files");
+    {
+        int langs = 0;
+        clear_descs();
+        write_desc("60-langs.conf", "[NOTPROTON_LANGS]\nlabel = Langs\n");
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/60-langs'", g_featdir);
+        ok(system(cmd) == 0, "made the translations folder");
+        for (int i = 0; i < 65; i++) {
+            char name[64], body[64];
+            snprintf(name, sizeof(name), "translations/60-langs/en-r%d.lang", i);
+            snprintf(body, sizeof(body), "[NOTPROTON_LANGS]\nlabel = L%d\n", i);
+            write_desc(name, body);
+        }
+        for (const char *j = feats_json(); (j = strstr(j, ":{l:\"L")); j++) langs++;
+        ok(langs == 64, "the first 64 count and the rest are skipped");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
+    puts("== more translations than one directory's records");
+    {
+        // 300 rows in two languages is past the 512 a directory of confs may hold.
+        static char conf[300 * 40], it[300 * 40], de[300 * 40];
+        size_t nc = 0, ni = 0, nd = 0;
+        clear_descs();
+        for (int i = 0; i < 300; i++) {
+            nc += (size_t)snprintf(conf + nc, sizeof(conf) - nc, "[NOTPROTON_MANY_%d]\nlabel = Row %d\n", i, i);
+            ni += (size_t)snprintf(it + ni, sizeof(it) - ni, "[NOTPROTON_MANY_%d]\nlabel = Riga %d\n", i, i);
+            nd += (size_t)snprintf(de + nd, sizeof(de) - nd, "[NOTPROTON_MANY_%d]\nlabel = Zeile %d\n", i, i);
+        }
+        write_desc("61-many.conf", conf);
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/61-many'", g_featdir);
+        ok(system(cmd) == 0, "made the translations folder");
+        write_desc("translations/61-many/de.lang", de);
+        write_desc("translations/61-many/it.lang", it);
+        const char *j = feats_json();
+        ok(strstr(j, "{k:\"NOTPROTON_MANY_299\",l:\"Row 299\",") != NULL, "every row is there");
+        ok(strstr(j, "tr:{\"de\":{l:\"Zeile 299\"},\"it\":{l:\"Riga 299\"}}") != NULL,
+           "and the last one still has both languages");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
+    puts("== plugins on by default");
+    {
+        char path[2048];
+        FILE *f;
+        write_desc("63-pd.conf", "[NOTPROTON_PDW]\nlabel = W\n\n[NOTPROTON_PDB]\nlabel = B\n\n[NOTPROTON_PDN]\nlabel = N\n");
+        np_support_path(path, sizeof path, g_home, NP_PLUGIN_DEFAULTS_FILE);
+        if ((f = fopen(path, "w"))) {
+            fputs("windows NOTPROTON_PDW\nwindows NOTPROTON_PDB\nmacos NOTPROTON_PDB\nmacos NOTPROTON_PDWX\n"
+                  "macos NOTPROTON_PDWX\n", f);
+            fclose(f);
+        }
+        const char *j = feats_json();
+        const char *w = strstr(j, "{k:\"NOTPROTON_PDW\""), *b = strstr(j, "{k:\"NOTPROTON_PDB\""),
+                   *n = strstr(j, "{k:\"NOTPROTON_PDN\"");
+        ok(w && strstr(w, ",pd:1,") && strstr(w, ",pd:1,") < b, "a row on by default for Windows games says so");
+        ok(b && strstr(b, ",pd:3,") && strstr(b, ",pd:3,") < n, "and one on for both says both");
+        ok(n && !strstr(n, ",pd:"), "a row the file doesn't name has no bits");
+        char *lj = live_json();
+        ok(lj && strstr(lj, "\"o\":[[\"NOTPROTON_PDWX\",2]]"),
+           "an ID in the file that no installed plugin has is listed with its bits, once");
+        free(lj);
+        remove(path);
+        j = feats_json();
+        ok(!strstr(j, ",pd:"), "without the file no row has any");
+        lj = live_json();
+        ok(lj && strstr(lj, "\"o\":[]"), "and nothing is listed as removed");
+        free(lj);
+        clear_descs();
+    }
+
+    puts("== buttons");
+    {
+        char want[2400];
+        write_desc("62-buttons.conf",
+                   "[NOTPROTON_FOLDER]\nlabel = Mods\ntype = button\nopen = mods/here\nbutton = Show\n"
+                   "[NOTPROTON_PAGE]\nlabel = Guide\ntype = button\nopen = https://example.com/a\n"
+                   "[NOTPROTON_TOOLS]\nlabel = Tools\ntype = button\nbutton = A\nopen = mods/here\n"
+                   "button = B\nrun = tools/go.sh\nbutton = C\nopen = https://example.com/b\n"
+                   "[NOTPROTON_PAIR]\nlabel = Pair\ntype = button\nbutton = A\nopen = mods/here\n"
+                   "button = B\nopen = https://example.com/c\n"
+                   "[NOTPROTON_FOUR]\nlabel = Four\ntype = button\nbutton = A\nrun = tools/go.sh\nbutton = B\n"
+                   "run = tools/go.sh\nbutton = C\nopen = mods/here\nbutton = D\nopen = https://example.com/d\n");
+        ok(strstr(ready_json(), "\"NOTPROTON_FOLDER\":0") != NULL, "a folder that isn't there yet isn't ready");
+        ok(strstr(ready_json(), "\"NOTPROTON_PAGE\":1") != NULL, "a web page always is");
+        ok(strstr(ready_json(), "\"NOTPROTON_TOOLS\":4") != NULL, "in a row of three, only the page's button is ready");
+        ok(strstr(ready_json(), "\"NOTPROTON_PAIR\":2") != NULL, "in a row of two, the second is the page");
+        ok(strstr(ready_json(), "\"NOTPROTON_FOUR\":8") != NULL, "and in a row of four, the fourth");
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/mods/here' '%s/tools' && touch '%s/tools/go.sh'", g_home, g_home, g_home);
+        ok(system(cmd) == 0, "made the folder, and a script that can't run yet");
+        ok(strstr(ready_json(), "\"NOTPROTON_FOLDER\":1") != NULL, "after which the folder's button is ready");
+        ok(strstr(ready_json(), "\"NOTPROTON_TOOLS\":5") != NULL, "and so is the first in the row, but not the script");
+        ok(strstr(ready_json(), "\"NOTPROTON_PAIR\":3") != NULL && strstr(ready_json(), "\"NOTPROTON_FOUR\":12") != NULL,
+           "and the folder's button in the rows of two and four");
+        snprintf(cmd, sizeof(cmd), "chmod +x '%s/tools/go.sh'", g_home);
+        ok(system(cmd) == 0 && strstr(ready_json(), "\"NOTPROTON_TOOLS\":7") != NULL
+           && strstr(ready_json(), "\"NOTPROTON_FOUR\":15") != NULL,
+           "once the script can run, its buttons are ready too");
+        const char *j = feats_json();
+        snprintf(want, sizeof(want), ",ba:[{op:\"%s/mods/here\"}],bl:[\"Show\"],ty:\"button\"}", g_home);
+        ok(strstr(j, want) != NULL, "the folder reaches the panel as a full path, with its button's text");
+        ok(strstr(j, ",ba:[{op:\"https://example.com/a\",ow:1}],ty:\"button\"}") != NULL,
+           "a page arrives as written, marked as a page");
+        snprintf(want, sizeof(want), ",ba:[{op:\"%s/mods/here\"},{r:1},{op:\"https://example.com/b\",ow:1}],"
+                 "bl:[\"A\",\"B\",\"C\"],ty:\"button\"}", g_home);
+        ok(strstr(j, want) != NULL, "a row's buttons keep their order, and a script's path stays out of the page");
+        snprintf(want, sizeof(want), ",ba:[{r:1},{r:1},{op:\"%s/mods/here\"},{op:\"https://example.com/d\",ow:1}],"
+                 "bl:[\"A\",\"B\",\"C\",\"D\"],ty:\"button\"}", g_home);
+        ok(strstr(j, want) != NULL, "and a row can have four");
+        clear_descs();
+        write_desc("63-retry.conf",
+                   "[NOTPROTON_RETRY]\nlabel = Retry\ntype = button\nrun = tools/go.sh\nmissing = tools/a.dll\n"
+                   "missing = tools/b.dll\n");
+        ok(strstr(feats_json(), ",ms:1") == NULL, "a row for missing files shows while they're missing");
+        snprintf(cmd, sizeof(cmd), "touch '%s/tools/a.dll'", g_home);
+        ok(system(cmd) == 0 && strstr(feats_json(), ",ms:1") == NULL, "and while any one of them is");
+        snprintf(cmd, sizeof(cmd), "touch '%s/tools/b.dll'", g_home);
+        ok(system(cmd) == 0 && strstr(feats_json(), ",ms:1") != NULL, "then goes once they're all there");
+        clear_descs();
     }
 
     puts("== a missing variant directory");

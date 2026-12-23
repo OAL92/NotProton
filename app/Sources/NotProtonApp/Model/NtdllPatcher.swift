@@ -155,7 +155,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex",
-                payloadSHA256: "ff63cfe86205232669eccb4b2bc80d0722c374fea3f8c0783ab8ee0155d68e4f",
+                payloadSHA256: "484e5a0134ed330d1b543083ddd340ab3385b81dbd2db55a0d6bf401f283d14e",
                 caveRVA: 0xf1185,
                 payloadRVA: 0xf1190,
                 hooks: [
@@ -238,7 +238,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41069",
-                payloadSHA256: "9e70e0993f9d7f72dd3df94788f34c30fd0b445a989b7fe1731f42c9209385ee",
+                payloadSHA256: "21d6981148f11fe4ece992f6a4404c2b642ce8b6f5c787ee90e01501c54d316b",
                 caveRVA: 0xf3185,
                 payloadRVA: 0xf3190,
                 hooks: [
@@ -320,7 +320,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41073",
-                payloadSHA256: "5a2ffe4c56637c023f2dbd231120aa54b6b0bf55f2f2c1739e4d1522db5b7290",
+                payloadSHA256: "3fab31fcf7051f73d9e978ee7b2815cd427880105d8a918b90d428c8ff29e432",
                 caveRVA: 0xf3185,
                 payloadRVA: 0xf3190,
                 hooks: [
@@ -402,12 +402,178 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41303",
-                payloadSHA256: "84bd1e152f22458c992fc520246b804eb6ad07a8ba005ffe327719835ebe442d",
+                payloadSHA256: "1c9e784f172ab6893b2d5e8272b4320eec06620b375da3ea65c5615a0ff99f06",
                 caveRVA: 0x101db5,
                 payloadRVA: 0x101dc0,
                 hooks: [
                     NtdllHook(rva: 0x486ec, stolen: [0x1f, 0x20, 0x03, 0xd5]),
                     NtdllHook(rva: 0xa7fec, stolen: [0x1f, 0x20, 0x03, 0xd5]),
+                ],
+                caveSize: 57931,
+                cavePad: 0xcc,
+                machine: 0xaa64,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000
+            ),
+        ],
+        "27.0.0.41428": [
+            NtdllPatch(
+                arch: .x86_64Windows,
+                payloadResource: "detour2-fex-41428",
+                payloadSHA256: "9fec26cf108cdce89db3b34c09bf70c9c2b30f8b75bb8d00f84e37df3a524a1f",
+                caveRVA: 0xb5000,
+                payloadRVA: 0xb5000,
+                hooks: [
+                    NtdllHook(rva: 0x34b89, stolen: [0x48, 0x8b, 0x84, 0x24, 0x10, 0x01, 0x00, 0x00]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x8664,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000,
+                placement: .section
+            ),
+            NtdllPatch(
+                arch: .i386Windows,
+                payloadResource: "detour32-41428",
+                payloadSHA256: "d80bcc227608cc901b8f572277a914a07a996838923fd53b108a2d06bbdfc753",
+                caveRVA: 0xa4000,
+                payloadRVA: 0xa4000,
+                hooks: [
+                    NtdllHook(rva: 0x2ee32, stolen: [0x8b, 0x45, 0x14, 0xa8, 0x02]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x14c,
+                magic: 0x10b,
+                imageBase: 0x1000_0000,
+                placement: .section
+            ),
+        ],
+        "27.0.0.41428-fex": [
+            NtdllPatch(
+                arch: .x86_64Windows,
+                payloadResource: "detour2-fex-41428",
+                payloadSHA256: "9fec26cf108cdce89db3b34c09bf70c9c2b30f8b75bb8d00f84e37df3a524a1f",
+                caveRVA: 0xb5000,
+                payloadRVA: 0xb5000,
+                hooks: [
+                    NtdllHook(rva: 0x34b89, stolen: [0x48, 0x8b, 0x84, 0x24, 0x10, 0x01, 0x00, 0x00]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x8664,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000,
+                placement: .section
+            ),
+            NtdllPatch(
+                arch: .i386Windows,
+                payloadResource: "detour32-fex-41428",
+                payloadSHA256: "038a58abfae37887be20e807d6d19bbd26b8b6bea3b4510b84dc87af57b9b750",
+                caveRVA: 0x6b4e5,
+                payloadRVA: 0x6b4f0,
+                hooks: [
+                    NtdllHook(rva: 0x2f07d, stolen: [0x8b, 0x45, 0x14, 0xa8, 0x02]),
+                ],
+                caveSize: 2843,
+                cavePad: 0xcc,
+                machine: 0x14c,
+                magic: 0x10b,
+                imageBase: 0x1000_0000
+            ),
+            NtdllPatch(
+                arch: .aarch64Windows,
+                payloadResource: "detour64-fex-41428",
+                payloadSHA256: "3caa0df6ae73bf960da44b1ee956480917faa3c9f93e4d516d40f5d4e97d7e60",
+                caveRVA: 0x101db5,
+                payloadRVA: 0x101dc0,
+                hooks: [
+                    NtdllHook(rva: 0x487a8, stolen: [0x1f, 0x20, 0x03, 0xd5]),
+                    NtdllHook(rva: 0xa80c8, stolen: [0x1f, 0x20, 0x03, 0xd5]),
+                ],
+                caveSize: 57931,
+                cavePad: 0xcc,
+                machine: 0xaa64,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000
+            ),
+        ],
+        "27.0.0.41531": [
+            NtdllPatch(
+                arch: .x86_64Windows,
+                payloadResource: "detour2-fex-41428",
+                payloadSHA256: "9fec26cf108cdce89db3b34c09bf70c9c2b30f8b75bb8d00f84e37df3a524a1f",
+                caveRVA: 0xb5000,
+                payloadRVA: 0xb5000,
+                hooks: [
+                    NtdllHook(rva: 0x34b89, stolen: [0x48, 0x8b, 0x84, 0x24, 0x10, 0x01, 0x00, 0x00]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x8664,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000,
+                placement: .section
+            ),
+            NtdllPatch(
+                arch: .i386Windows,
+                payloadResource: "detour32-41428",
+                payloadSHA256: "d80bcc227608cc901b8f572277a914a07a996838923fd53b108a2d06bbdfc753",
+                caveRVA: 0xa4000,
+                payloadRVA: 0xa4000,
+                hooks: [
+                    NtdllHook(rva: 0x2ee32, stolen: [0x8b, 0x45, 0x14, 0xa8, 0x02]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x14c,
+                magic: 0x10b,
+                imageBase: 0x1000_0000,
+                placement: .section
+            ),
+        ],
+        "27.0.0.41531-fex": [
+            NtdllPatch(
+                arch: .x86_64Windows,
+                payloadResource: "detour2-fex-41428",
+                payloadSHA256: "9fec26cf108cdce89db3b34c09bf70c9c2b30f8b75bb8d00f84e37df3a524a1f",
+                caveRVA: 0xb5000,
+                payloadRVA: 0xb5000,
+                hooks: [
+                    NtdllHook(rva: 0x34b89, stolen: [0x48, 0x8b, 0x84, 0x24, 0x10, 0x01, 0x00, 0x00]),
+                ],
+                caveSize: 0x1000,
+                cavePad: 0x00,
+                machine: 0x8664,
+                magic: 0x20b,
+                imageBase: 0x1_8000_0000,
+                placement: .section
+            ),
+            NtdllPatch(
+                arch: .i386Windows,
+                payloadResource: "detour32-fex-41428",
+                payloadSHA256: "038a58abfae37887be20e807d6d19bbd26b8b6bea3b4510b84dc87af57b9b750",
+                caveRVA: 0x6b4e5,
+                payloadRVA: 0x6b4f0,
+                hooks: [
+                    NtdllHook(rva: 0x2f07d, stolen: [0x8b, 0x45, 0x14, 0xa8, 0x02]),
+                ],
+                caveSize: 2843,
+                cavePad: 0xcc,
+                machine: 0x14c,
+                magic: 0x10b,
+                imageBase: 0x1000_0000
+            ),
+            NtdllPatch(
+                arch: .aarch64Windows,
+                payloadResource: "detour64-fex-41428",
+                payloadSHA256: "3caa0df6ae73bf960da44b1ee956480917faa3c9f93e4d516d40f5d4e97d7e60",
+                caveRVA: 0x101db5,
+                payloadRVA: 0x101dc0,
+                hooks: [
+                    NtdllHook(rva: 0x487a8, stolen: [0x1f, 0x20, 0x03, 0xd5]),
+                    NtdllHook(rva: 0xa80c8, stolen: [0x1f, 0x20, 0x03, 0xd5]),
                 ],
                 caveSize: 57931,
                 cavePad: 0xcc,

@@ -18,9 +18,9 @@
 #define FEX     (1u << NP_DEFAULTS_FEX)
 
 static const char *const g_bools[]    = { "0", "1", NULL };
-static const char *const g_backends[] = { "dxmt", "dxvk", "wined3d", NULL };
-static const char *const g_d3dmetal[] = { "d3dmetal", NULL };
+static const char *const g_backends[] = { "d3dmetal", "dxmt", "dxvk", "wined3d", NULL };
 static const char *const g_factors[]  = { "1.5", "1.72", "2.0", "3.0", NULL };
+static const char *const g_emulators[] = { "fex", "crossarch", NULL };
 static const char *const g_fps[]      = { "30", "40", "60", "120", "144", NULL };
 
 static const struct {
@@ -28,22 +28,22 @@ static const struct {
     unsigned           runners;
     const char        *prefix;
     const char *const *values;
-    const char *const *rosetta_values; // on top of `values`, for Rosetta only
 } g_settings[] = {
-    { "CX_GRAPHICS_BACKEND",            ROSETTA | FEX, "", g_backends, g_d3dmetal },
-    { "MTL_HUD_ENABLED",                ROSETTA | FEX, "", g_bools, NULL },
-    { "D3DM_ENABLE_METALFX",            ROSETTA,       "", g_bools, NULL },
-    { "DXMT_ENABLE_NVEXT",              ROSETTA | FEX, "", g_bools, NULL },
-    { "ROSETTA_ADVERTISE_AVX",          ROSETTA,       "", g_bools, NULL },
-    { "WINEMSYNC",                      ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_RETINA",               ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_RETINA_DPI",           ROSETTA | FEX, "", g_bools, NULL },
-    { "DXMT_METALFX_SPATIAL_SWAPCHAIN", ROSETTA | FEX, "", g_bools, NULL },
-    { "DXMT_CONFIG",                    ROSETTA | FEX, "d3d11.metalSpatialUpscaleFactor=", g_factors, NULL },
-    { "NOTPROTON_RAW_CONTROLLERS",      ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_DISABLE_HIDRAW",       ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_GAME_MODE",            ROSETTA | FEX, "", g_bools, NULL },
-    { "FEX_X87REDUCEDPRECISION",        FEX,           "", g_bools, NULL },
+    { "CX_GRAPHICS_BACKEND",            ROSETTA | FEX, "", g_backends },
+    { "MTL_HUD_ENABLED",                ROSETTA | FEX, "", g_bools },
+    { "D3DM_ENABLE_METALFX",            ROSETTA | FEX, "", g_bools },
+    { "DXMT_ENABLE_NVEXT",              ROSETTA | FEX, "", g_bools },
+    { "ROSETTA_ADVERTISE_AVX",          ROSETTA,       "", g_bools },
+    { "WINEMSYNC",                      ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_RETINA",               ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_RETINA_DPI",           ROSETTA | FEX, "", g_bools },
+    { "DXMT_METALFX_SPATIAL_SWAPCHAIN", ROSETTA | FEX, "", g_bools },
+    { "DXMT_CONFIG",                    ROSETTA | FEX, "d3d11.metalSpatialUpscaleFactor=", g_factors },
+    { "NOTPROTON_RAW_CONTROLLERS",      ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_DISABLE_HIDRAW",       ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_GAME_MODE",            ROSETTA | FEX, "", g_bools },
+    { "FEX_X87REDUCEDPRECISION",        FEX,           "", g_bools },
+    { "CX_X86_EMULATOR",                FEX,           "", g_emulators },
 };
 #define SETTING_COUNT (sizeof(g_settings) / sizeof(g_settings[0]))
 
@@ -88,13 +88,12 @@ static int valid_dxmt_config(const char *v, size_t len) {
     return seen_factor || seen_fps;
 }
 
-static int valid_value(size_t i, uint32_t runner, const char *v, size_t len) {
+static int valid_value(size_t i, const char *v, size_t len) {
     if (is(g_settings[i].key, strlen(g_settings[i].key), "DXMT_CONFIG"))
         return valid_dxmt_config(v, len);
     size_t pre = strlen(g_settings[i].prefix);
     if (len <= pre || memcmp(v, g_settings[i].prefix, pre) != 0) return 0;
-    return is_one_of(g_settings[i].values, v + pre, len - pre)
-        || (runner == NP_DEFAULTS_ROSETTA && is_one_of(g_settings[i].rosetta_values, v + pre, len - pre));
+    return is_one_of(g_settings[i].values, v + pre, len - pre);
 }
 
 static int setting_index(uint32_t runner, const char *key, size_t key_len) {
@@ -122,7 +121,7 @@ static int each_line(uint32_t runner, const char *text, size_t len, line_fn fn, 
         size_t key_len = eq ? (size_t)(eq - line) : n;
         int i = eq ? setting_index(runner, line, key_len) : -1;
         if (i < 0 || (seen & (1u << i)) ||
-            !valid_value((size_t)i, runner, eq + 1, n - key_len - 1)) {
+            !valid_value((size_t)i, eq + 1, n - key_len - 1)) {
             bad++;
             continue;
         }
@@ -260,7 +259,7 @@ static int save_file(const char *path, uint32_t runner, const char *text) {
 
 int np_defaults_save(uint32_t runner, const char *text) {
     if (runner > NP_DEFAULTS_FEX) {
-        NP_ERR("defaults: runner %u is neither Rosetta nor FEX", runner);
+        NP_ERR("defaults: runner %u is neither Rosetta nor ARM64", runner);
         return 0;
     }
     char path[PATH_MAX];
@@ -270,7 +269,7 @@ int np_defaults_save(uint32_t runner, const char *text) {
 
 int np_defaults_save_build(const char *build, uint32_t runner, const char *text) {
     if (runner > NP_DEFAULTS_FEX) {
-        NP_ERR("defaults: runner %u is neither Rosetta nor FEX", runner);
+        NP_ERR("defaults: runner %u is neither Rosetta nor ARM64", runner);
         return 0;
     }
     if (!np_is_build_id(build)) {
@@ -397,4 +396,79 @@ int np_defaults_read_build(const char *build, uint32_t runner, char *out, size_t
     if (read_lines(path, runner, &t)) return 1;
     out[0] = '\0';
     return -1;
+}
+
+static int plugin_id_ok(const char *id, size_t n) {
+    if (n <= 10 || n >= 192 || strncmp(id, "NOTPROTON_", 10) != 0) return 0;
+    for (size_t i = 10; i < n; i++)
+        if (!((id[i] >= 'A' && id[i] <= 'Z') || (id[i] >= '0' && id[i] <= '9') || id[i] == '_')) return 0;
+    return 1;
+}
+
+static unsigned plugin_line(const char *line, size_t n, const char **id, size_t *id_len) {
+    static const struct { const char *word; unsigned bit; } g_platforms[] = {
+        { "windows ", NP_PLUGIN_DEFAULT_WINDOWS }, { "macos ", NP_PLUGIN_DEFAULT_MACOS },
+    };
+    for (size_t i = 0; i < sizeof g_platforms / sizeof g_platforms[0]; i++) {
+        size_t w = strlen(g_platforms[i].word);
+        if (n <= w || memcmp(line, g_platforms[i].word, w) != 0
+            || !plugin_id_ok(line + w, n - w)) continue;
+        *id = line + w;
+        *id_len = n - w;
+        return g_platforms[i].bit;
+    }
+    return 0;
+}
+
+unsigned np_defaults_plugin_bits(const char *text, size_t len, const char *id, size_t id_len) {
+    unsigned bits = 0;
+    for (size_t at = 0; text && at < len; ) {
+        const char *line = text + at, *nl = memchr(line, '\n', len - at), *got;
+        size_t n = nl ? (size_t)(nl - line) : len - at, got_len;
+        at += n + (nl ? 1 : 0);
+        unsigned bit = plugin_line(line, n, &got, &got_len);
+        if (bit && got_len == id_len && memcmp(got, id, id_len) == 0) bits |= bit;
+    }
+    return bits;
+}
+
+int np_defaults_save_plugin(const char *id, unsigned on) {
+    size_t id_len = id ? strlen(id) : 0;
+    if (!id || !plugin_id_ok(id, id_len) || on > (NP_PLUGIN_DEFAULT_WINDOWS | NP_PLUGIN_DEFAULT_MACOS)) {
+        NP_ERR("defaults: nothing saved for %s because the request was invalid", id ? id : "a plugin");
+        return 0;
+    }
+    const char *home = np_home_dir();
+    char path[PATH_MAX];
+    np_support_path(path, sizeof path, home ? home : "", NP_PLUGIN_DEFAULTS_FILE);
+    pthread_mutex_lock(&g_save_lock);
+    size_t len = 0;
+    uint8_t *old = np_read_file_max(path, NP_PLUGIN_DEFAULTS_MAX, NP_FILE_NOFOLLOW, &len);
+    struct stat st;
+    int ok = old != NULL;
+    if (!ok) ok = lstat(path, &st) != 0 ? errno == ENOENT : S_ISREG(st.st_mode) && st.st_size == 0;
+    char *body = ok ? malloc(len + 2 * (id_len + 16) + 1) : NULL;
+    size_t out = 0;
+    if (!ok) NP_ERR("defaults: nothing saved because %s can't be read or is over %d bytes", path, NP_PLUGIN_DEFAULTS_MAX);
+    ok = ok && body;
+    // Lines this reader can't parse are dropped.
+    for (size_t at = 0; ok && at < len; ) {
+        const char *line = (const char *)old + at, *nl = memchr(line, '\n', len - at), *got;
+        size_t n = nl ? (size_t)(nl - line) : len - at, got_len;
+        at += n + (nl ? 1 : 0);
+        if (!plugin_line(line, n, &got, &got_len) || (got_len == id_len && memcmp(got, id, id_len) == 0)) continue;
+        memcpy(body + out, line, n);
+        out += n;
+        body[out++] = '\n';
+    }
+    if (ok && (on & NP_PLUGIN_DEFAULT_WINDOWS)) out += (size_t)sprintf(body + out, "windows %s\n", id);
+    if (ok && (on & NP_PLUGIN_DEFAULT_MACOS)) out += (size_t)sprintf(body + out, "macos %s\n", id);
+    if (ok) ok = out ? write_locked(path, body, out) : remove_locked(path);
+    pthread_mutex_unlock(&g_save_lock);
+    free(body);
+    free(old);
+    static const char *const g_for[] = { "", "Windows games", "macOS games", "Windows and macOS games" };
+    if (ok && on) NP_LOG("defaults: %s is on by default for %s", id, g_for[on]);
+    if (ok && !on) NP_LOG("defaults: %s is off by default", id);
+    return ok;
 }

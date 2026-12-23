@@ -113,6 +113,23 @@ int main(void) {
     check(json && strcmp(json, "[]") == 0, "a Steam game offers nothing");
     free(json);
 
+    printf("== a choice carries its label in each language it was translated to ==\n");
+    put_file("Library/Application Support/notproton/plugins/translations/t/zh-Hans.lang",
+             "[NOTPROTON_T]\nlaunch = 启动器 = launcher.exe =\nlaunch = 游戏 = games/g.exe = --other\n");
+    put_file("Library/Application Support/notproton/plugins/translations/t/ja.lang",
+             "[NOTPROTON_T]\nlaunch = ゲーム = games/g.exe = --game=g \"two words\"\n");
+    json = np_pluginlaunch_json(LAUNCHER);
+    check(json && strcmp(json, "[{\"k\":\"NOTPROTON_T\",\"on\":\"1\",\"l\":\"Launcher\",\"a\":\"\",\"tr\":{\"zh-hans\":\"启动器\"}},"
+                               "{\"k\":\"NOTPROTON_T\",\"on\":\"1\",\"l\":\"Game\",\"a\":\"--game=g \\\"two words\\\"\","
+                               "\"tr\":{\"ja\":\"ゲーム\"}}]") == 0,
+          "matched by file and arguments, so a line for other arguments is no match");
+    free(json);
+    {
+        char cmd[PATH_MAX + 64];
+        snprintf(cmd, sizeof cmd, "rm -rf '%s/Library/Application Support/notproton/plugins/translations'", home);
+        if (system(cmd) != 0) { perror("rm"); exit(2); }
+    }
+
     printf("== rows show where one of their files is ==\n");
     json = np_pluginlaunch_present_json(LAUNCHER);
     check(json && strcmp(json, "[\"NOTPROTON_ANY_GAME\"]") == 0, "a wildcard matches a game a folder down");
@@ -262,6 +279,50 @@ int main(void) {
     np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
     g_pick_at -= PICK_TTL_SECONDS + 1;
     check(took(cmd_for("hub/launcher.exe", ""), NULL), "and one that's too old");
+
+    printf("== a button's script ==\n");
+    put_file("Library/Application Support/notproton/plugins/t.conf",
+             "[NOTPROTON_B]\nlabel = B\ntype = button\nbutton = Folder\nopen = hub\nbutton = Go\nrun = tools/go.sh\n"
+             "[NOTPROTON_B_APPS]\nlabel = B\ntype = button\nrun = tools/go.sh\napps = 220240\n"
+             "[NOTPROTON_B_ROSETTA]\nlabel = B\ntype = button\nrun = tools/go.sh\ncompatible_with = rosetta\n"
+             "[NOTPROTON_B_PRESENT]\nlabel = B\ntype = button\nrun = tools/go.sh\npresent = nothing.exe\n"
+             "[NOTPROTON_NOT_A_BUTTON]\nlabel = T\nrun = tools/go.sh\n");
+    put_file("tools/go.sh", "#!/bin/sh\n");
+    char script[PATH_MAX], go[PATH_MAX], cmd[PATH_MAX + 16];
+    char target[PATH_MAX], bare[PATH_MAX];
+    snprintf(go, sizeof go, "%s/tools/go.sh", home);
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n1", script, sizeof script, target, sizeof target),
+          "a script that can't run yet is refused");
+    snprintf(cmd, sizeof cmd, "chmod +x '%s'", go);
+    if (system(cmd) != 0) exit(2);
+    check(np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n1", script, sizeof script, target, sizeof target)
+          && strcmp(script, go) == 0 && (snprintf(bare, sizeof bare, "%s/hub/launcher.exe", home), strcmp(target, bare) == 0),
+          "the second button runs its script, with the shortcut's program and no quotes");
+    check(np_pluginlaunch_script(220240, "NOTPROTON_B\n1", script, sizeof script, target, sizeof target) && !*target,
+          "a Steam game has no program to pass");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n0", script, sizeof script, target, sizeof target),
+          "the first button opens a folder, so there's nothing to run");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n2", script, sizeof script, target, sizeof target),
+          "there's no third button");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n4", script, sizeof script, target, sizeof target)
+          && !np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B\n1x", script, sizeof script, target, sizeof target)
+          && !np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B", script, sizeof script, target, sizeof target)
+          && !np_pluginlaunch_script(LAUNCHER, "\n1", script, sizeof script, target, sizeof target),
+          "a request that doesn't name a row and a button is refused");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_NOT_A_BUTTON\n0", script, sizeof script, target, sizeof target),
+          "only a button row runs anything");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_APPS\n0", script, sizeof script, target, sizeof target)
+          && np_pluginlaunch_script(220240, "NOTPROTON_B_APPS\n0", script, sizeof script, target, sizeof target),
+          "a row for some apps runs only for them");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_ROSETTA\n0", script, sizeof script, target, sizeof target),
+          "nor for a tool it isn't for");
+    check(!np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_PRESENT\n0", script, sizeof script, target, sizeof target),
+          "nor for a shortcut without its file");
+    put_file("Library/Application Support/notproton/show-all-plugins", "");
+    check(np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_APPS\n0", script, sizeof script, target, sizeof target)
+          && np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_PRESENT\n0", script, sizeof script, target, sizeof target)
+          && !np_pluginlaunch_script(LAUNCHER, "NOTPROTON_B_ROSETTA\n0", script, sizeof script, target, sizeof target),
+          "with every plugin shown, apps and present don't count, but the tool still does");
 
     char rm[PATH_MAX + 16];
     snprintf(rm, sizeof rm, "rm -rf '%s'", home);
